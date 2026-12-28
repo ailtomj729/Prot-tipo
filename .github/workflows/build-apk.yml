@@ -24,10 +24,10 @@ jobs:
     timeout-minutes: 45
 
     steps:
-      - name: Baixar arquivos do repositório
+      - name: Baixar repositorio
         uses: actions/checkout@v4
 
-      - name: Configurar Java 17
+      - name: Configurar Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -35,42 +35,39 @@ jobs:
 
       - name: Configurar Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
-      - name: Instalar ferramentas Android
+      - name: Instalar SDK e ferramentas
         run: |
-          sdkmanager \
-            "platforms;android-37" \
-            "build-tools;37.0.0"
+          sdkmanager "platforms;android-37" "build-tools;37.0.0"
 
-      - name: Extrair projeto SnakeOS
+      - name: Extrair projeto
         run: |
           mkdir -p project
           unzip -q snakeos.zip -d project
+          test -f project/settings.gradle.kts
 
-      - name: Ajustar assinatura de depuração
+      - name: Ajustar assinatura de depuracao
         run: |
           python3 - <<'PY'
           from pathlib import Path
 
-          arquivo = Path(
-              "project/app/build.gradle.kts"
-          )
+          p = Path("project/app/build.gradle.kts")
 
-          codigo = arquivo.read_text()
+          s = p.read_text()
 
-          codigo = codigo.replace(
-              'signingConfig = signingConfigs.getByName("debugConfig")',
-              'signingConfig = signingConfigs.getByName("debug")'
-          )
+          old = 'signingConfig = signingConfigs.getByName("debugConfig")'
 
-          arquivo.write_text(codigo)
+          new = 'signingConfig = signingConfigs.getByName("debug")'
+
+          p.write_text(s.replace(old, new))
+
           PY
 
-      - name: Dar permissão ao Gradle
-        run: |
           chmod +x project/gradlew
 
-      - name: Configurar cache do Gradle
+      - name: Configurar cache Gradle
         uses: gradle/actions/setup-gradle@v4
 
       - name: Compilar APK
@@ -87,7 +84,7 @@ jobs:
           cp project/app/build/outputs/apk/debug/app-debug.apk \
              output/SnakeOS.apk
 
-      - name: Disponibilizar APK para download
+      - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
           name: SnakeOS-APK
