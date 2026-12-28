@@ -1,8 +1,7 @@
-name: Compilar SnakeOS APK
+name: Build SnakeOS APK
 
 on:
   workflow_dispatch:
-
   push:
     branches:
       - main
@@ -10,24 +9,15 @@ on:
       - 'snakeos.zip'
       - '.github/workflows/build-apk.yml'
 
-permissions:
-  contents: read
-
-concurrency:
-  group: snakeos-build
-  cancel-in-progress: true
-
 jobs:
   build:
-    name: Gerar APK do SnakeOS
     runs-on: ubuntu-latest
-    timeout-minutes: 45
 
     steps:
-      - name: Baixar repositorio
+      - name: Baixar arquivos
         uses: actions/checkout@v4
 
-      - name: Configurar Java
+      - name: Configurar Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -36,58 +26,79 @@ jobs:
       - name: Configurar Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools
+          packages: |
+            platform-tools
+            platforms;android-36
+            build-tools;36.0.0
 
-      - name: Instalar SDK e ferramentas
+      - name: Descompactar projeto
         run: |
-          sdkmanager "platforms;android-37" "build-tools;37.0.0"
+          unzip -q snakeos.zip -d projeto
+          find projeto -name gradlew
 
-      - name: Extrair projeto
-        run: |
-          mkdir -p project
-          unzip -q snakeos.zip -d project
-          test -f project/settings.gradle.kts
-
-      - name: Ajustar assinatura de depuracao
+      - name: Corrigir SDK e assinatura
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
 
-          p = Path("project/app/build.gradle.kts")
+          for p in Path("projeto").rglob("build.gradle.kts"):
+              s = p.read_text()
 
-          s = p.read_text()
+              s = re.sub(
+                  r'compileSdk\s*=\s*37',
+                  'compileSdk = 36',
+                  s
+              )
 
-          old = 'signingConfig = signingConfigs.getByName("debugConfig")'
+              s = re.sub(
+                  r'targetSdk\s*=\s*37',
+                  'targetSdk = 36',
+                  s
+              )
 
-          new = 'signingConfig = signingConfigs.getByName("debug")'
+              s = re.sub(
+                  r'compileSdkVersion\(37\)',
+                  'compileSdkVersion(36)',
+                  s
+              )
 
-          p.write_text(s.replace(old, new))
+              s = re.sub(
+                  r'targetSdkVersion\(37\)',
+                  'targetSdkVersion(36)',
+                  s
+              )
 
+              s = s.replace(
+                  'signingConfig = signingConfigs.getByName("debugConfig")',
+                  'signingConfig = signingConfigs.getByName("debug")'
+              )
+
+              s = s.replace(
+                  '37.0.0',
+                  '36.0.0'
+              )
+
+              p.write_text(s)
           PY
 
-          chmod +x project/gradlew
-
-      - name: Configurar cache Gradle
-        uses: gradle/actions/setup-gradle@v4
-
       - name: Compilar APK
-        working-directory: project
         run: |
-          ./gradlew :app:assembleDebug \
-            --stacktrace \
-            --no-daemon
+          cd projeto
+          GRADLEW=$(find . -name gradlew | head -n 1)
+          chmod +x "$GRADLEW"
+          cd "$(dirname "$GRADLEW")"
+          ./gradlew :app:assembleDebug --stacktrace
 
       - name: Preparar APK
         run: |
           mkdir -p output
-
-          cp project/app/build/outputs/apk/debug/app-debug.apk \
-             output/SnakeOS.apk
+          APK=$(find projeto -name app-debug.apk | head -n 1)
+          test -n "$APK"
+          cp "$APK" output/SnakeOS.apk
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: SnakeOS-APK
+          name: SnakeOS
           path: output/SnakeOS.apk
-          if-no-files-found: error
-          retention-days: 30
