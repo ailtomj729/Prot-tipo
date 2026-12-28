@@ -3,8 +3,7 @@ name: Build SnakeOS APK
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [main]
     paths:
       - 'snakeos.zip'
       - '.github/workflows/build-apk.yml'
@@ -17,7 +16,7 @@ jobs:
       - name: Baixar arquivos
         uses: actions/checkout@v4
 
-      - name: Configurar Java 17
+      - name: Configurar Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -26,15 +25,11 @@ jobs:
       - name: Configurar Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: |
-            platform-tools
-            platforms;android-36
-            build-tools;36.0.0
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
 
       - name: Descompactar projeto
         run: |
           unzip -q snakeos.zip -d projeto
-          find projeto -name gradlew
 
       - name: Corrigir SDK e assinatura
         run: |
@@ -47,26 +42,12 @@ jobs:
 
               s = re.sub(
                   r'compileSdk\s*=\s*37',
-                  'compileSdk = 36',
-                  s
+                  'compileSdk = 36', s
               )
 
               s = re.sub(
                   r'targetSdk\s*=\s*37',
-                  'targetSdk = 36',
-                  s
-              )
-
-              s = re.sub(
-                  r'compileSdkVersion\(37\)',
-                  'compileSdkVersion(36)',
-                  s
-              )
-
-              s = re.sub(
-                  r'targetSdkVersion\(37\)',
-                  'targetSdkVersion(36)',
-                  s
+                  'targetSdk = 36', s
               )
 
               s = s.replace(
@@ -74,18 +55,13 @@ jobs:
                   'signingConfig = signingConfigs.getByName("debug")'
               )
 
-              s = s.replace(
-                  '37.0.0',
-                  '36.0.0'
-              )
-
+              s = s.replace('37.0.0', '36.0.0')
               p.write_text(s)
           PY
 
       - name: Compilar APK
         run: |
-          cd projeto
-          GRADLEW=$(find . -name gradlew | head -n 1)
+          GRADLEW=$(find projeto -name gradlew | head -n 1)
           chmod +x "$GRADLEW"
           cd "$(dirname "$GRADLEW")"
           ./gradlew :app:assembleDebug --stacktrace
